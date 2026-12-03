@@ -45,3 +45,10 @@ CREATE INDEX IF NOT EXISTS idx_links_entry
 
 CREATE INDEX IF NOT EXISTS idx_links_source
   ON links(source_type, source_id);
+
+-- Authored recall cues are independent of the original evidence and versioned with the entry.
+CREATE TABLE IF NOT EXISTS recall_cues (
+  entry_id TEXT NOT NULL REFERENCES entries(id),
+  cue TEXT NOT NULL,
+  PRIMARY KEY (entry_id, cue)
+);

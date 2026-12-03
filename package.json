@@ -9,6 +9,7 @@
   },
   "scripts": {
     "demo": "node reference/demo.js",
+    "demo:recall": "node reference/recall-demo.js",
     "test": "node --test test/*.test.js"
   },
   "dependencies": {

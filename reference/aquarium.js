@@ -32,6 +32,16 @@ function normalizeLinks(links = []) {
   });
 }
 
+function normalizeCues(input = []) {
+  if (!Array.isArray(input) || input.length > 8) throw new Error('invalid_recall_cues');
+  return [...new Set(input.map((cue) => {
+    if (typeof cue !== 'string') throw new Error('invalid_recall_cues');
+    const value = cue.normalize('NFKC').toLowerCase().trim();
+    if ([...value].length < 2 || [...value].length > 80) throw new Error('invalid_recall_cues');
+    return value;
+  }))];
+}
+
 export function createAquarium(db) {
   const insertEntry = db.prepare(`
     INSERT INTO entries
@@ -46,6 +56,9 @@ export function createAquarium(db) {
       (@id, @entryId, @toEntryId, @sourceType, @sourceId, @excerpt, @originalDatetime, @relation, @createdAt)
   `);
 
+  const insertCue = db.prepare('INSERT INTO recall_cues (entry_id, cue) VALUES (?, ?)');
+  const entryCues = db.prepare('SELECT cue FROM recall_cues WHERE entry_id = ? ORDER BY cue');
+
   const write = db.transaction((input) => {
     const kind = input.kind;
     const title = clean(input.title, 80);
@@ -54,6 +67,7 @@ export function createAquarium(db) {
     const status = input.status || 'current';
     const fishState = kind === 'fish' ? input.fishState || 'curious' : null;
     const links = normalizeLinks(input.links);
+    const cues = normalizeCues(input.recallCues);
 
     if (!['fish', 'trace'].includes(kind) || !title || !body || !author) throw new Error('invalid_entry');
     if (!STATUSES.has(status)) throw new Error('invalid_status');
@@ -86,6 +100,7 @@ export function createAquarium(db) {
       updatedAt: timestamp,
     });
 
+    for (const cue of cues) insertCue.run(id, cue);
     for (const link of links) {
       insertLink.run({
         id: `ul_${crypto.randomUUID()}`,
@@ -107,7 +122,7 @@ export function createAquarium(db) {
     const entry = db.prepare('SELECT * FROM entries WHERE id = ?').get(id);
     if (!entry) return null;
     const links = db.prepare('SELECT * FROM links WHERE entry_id = ? ORDER BY created_at, id').all(id);
-    return { ...entry, links };
+    return { ...entry, links, recallCues: entryCues.all(id).map(({ cue }) => cue) };
   }
 
   function search(query = '', { kind = null, limit = 30 } = {}) {
@@ -154,7 +169,26 @@ export function createAquarium(db) {
         status: changes.status || 'current',
         links,
         previousId: previous.id,
+        recallCues: changes.recallCues ?? previous.recallCues,
       });
+    },
+    recallByCue(text) {
+      const query = String(text ?? '').normalize('NFKC').toLowerCase().trim();
+      if (!query) return null;
+      // Latin/digit boundaries keep "art" from matching "party"; CJK phrases can match in running text.
+      const candidates = db.prepare(`
+        SELECT e.id, e.kind, e.title, e.body, c.cue FROM recall_cues c
+        JOIN entries e ON e.id = c.entry_id
+        WHERE e.status = 'current' AND instr(?, c.cue) > 0
+        ORDER BY length(c.cue) DESC, e.created_at DESC, e.id DESC, c.cue
+      `).all(query);
+      for (const { cue, ...entry } of candidates) {
+        const escaped = cue.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const start = /^[\p{Script=Latin}\p{N}]/u.test(cue) ? '(?<![\\p{Script=Latin}\\p{N}])' : '';
+        const end = /[\p{Script=Latin}\p{N}]$/u.test(cue) ? '(?![\\p{Script=Latin}\\p{N}])' : '';
+        if (new RegExp(start + escaped + end, 'u').test(query)) return entry;
+      }
+      return null;
     },
     read,
     search,
