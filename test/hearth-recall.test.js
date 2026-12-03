@@ -122,6 +122,19 @@ test('temperature is bounded, ignores assistant words and recurs only after a da
   assert.match(engine.prepare(during).injection.temperature, /担心/);
 });
 
+test('keyword cues spend their 12h per-conversation cooldown only after confirmed delivery', (t) => {
+  const { engine, advance } = setup(t, { message: [msg('old', 10, '火山')] });
+  const turn = { ...during, userText: '又说到火山了' };
+  const first = engine.prepare(turn);
+  assert.equal(first.selected.some((x) => x.source === 'keyword' && x.keywordWord === '火山'), true);
+  assert.equal(engine.prepare(turn).selected.some((x) => x.source === 'keyword'), true, '未确认不消耗冷却');
+  assert.equal(engine.confirmDelivered(first), true);
+  assert.equal(engine.prepare(turn).selected.some((x) => x.source === 'keyword'), false);
+  assert.equal(engine.prepare({ ...turn, conversationId: 'other' }).selected.some((x) => x.source === 'keyword'), true);
+  advance(12 * 3_600_000);
+  assert.equal(engine.prepare(turn).selected.some((x) => x.source === 'keyword'), true);
+});
+
 test('wake slot gate, new-fish path and dormant-to-weak revisit are distinct', (t) => {
   const rolls = [0.2, 0, 0, 0, 0, 0, 0];
   const { engine, advance } = setup(t, { fish: [

@@ -33,13 +33,15 @@ function normalizeLinks(links = []) {
 }
 
 function normalizeCues(input = []) {
-  if (!Array.isArray(input) || input.length > 8) throw new Error('invalid_recall_cues');
-  return [...new Set(input.map((cue) => {
+  if (!Array.isArray(input)) throw new Error('invalid_recall_cues');
+  const cues = input.map((cue) => {
     if (typeof cue !== 'string') throw new Error('invalid_recall_cues');
     const value = cue.normalize('NFKC').toLowerCase().trim();
-    if ([...value].length < 2 || [...value].length > 80) throw new Error('invalid_recall_cues');
+    if (value.length > 30) throw new Error('invalid_recall_cues');
     return value;
-  }))];
+  }).filter(Boolean);
+  if (cues.length > 3) throw new Error('invalid_recall_cues');
+  return [...new Set(cues)];
 }
 
 export function createAquarium(db) {

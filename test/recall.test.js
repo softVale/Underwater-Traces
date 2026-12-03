@@ -39,6 +39,22 @@ test('current fish and trace surface by written cues; unrelated and empty turns 
   assert.deepEqual(run('要换一种纸吗'), []);
 });
 
+test('written cues follow the public contract: at most three, at most 30 JS characters, and blanks are ignored', (t) => {
+  const aquarium = withAquarium(t);
+  const fish = aquarium.writeFish({
+    title: '反复听一首歌',
+    body: '还在想为什么会把同一首歌听成背景。',
+    recallCues: [' 为什么反复听这首歌 ', '', '这种音乐为什么让人安心', '熟悉的旋律'],
+  });
+  assert.deepEqual(fish.recallCues, ['为什么反复听这首歌', '熟悉的旋律', '这种音乐为什么让人安心']);
+  assert.throws(() => aquarium.writeFish({
+    title: '过多线索', body: '不应写入。', recallCues: ['一', '二', '三', '四'],
+  }), /invalid_recall_cues/);
+  assert.throws(() => aquarium.writeFish({
+    title: '过长线索', body: '不应写入。', recallCues: ['a'.repeat(31)],
+  }), /invalid_recall_cues/);
+});
+
 test('return at most one bounded memory preview and respect Latin cue boundaries', (t) => {
   const aquarium = withAquarium(t);
   aquarium.writeFish({ title: 'A', body: '🪷'.repeat(200), recallCues: ['art'] });
